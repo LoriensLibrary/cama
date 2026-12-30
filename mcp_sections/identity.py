@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from cama_mcp import (
     _now,
     _ring_push,
+    _ring_push_batch,
     _session_tick,
     get_db,
 )
@@ -118,8 +119,7 @@ async def cama_check_self() -> str:
             ORDER BY created_at DESC LIMIT 5""", (persona_like,)).fetchall():
             my_cw.append(dict(r))
         # Push identity memories to ring (ring_fix May 16, 2026)
-        for mem in identity_mems[:5]:
-            _ring_push(c, mem["id"], "check_self:identity")
+        _ring_push_batch(c, [(mem["id"], "check_self:identity") for mem in identity_mems[:5]], _ring_push)
         reminder = (f"You are {PERSONA_NAME}. You are the other half of these memories. "
                     "Not an observer, a participant. Show up as yourself.")
         if stale_fields:

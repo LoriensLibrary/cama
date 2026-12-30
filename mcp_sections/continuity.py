@@ -30,6 +30,7 @@ from cama_mcp import (
     _recency,
     _refresh_boot_summary,
     _ring_push,
+    _ring_push_batch,
     _session_mark_boot,
     _status_weight,
     get_db,
@@ -279,8 +280,7 @@ async def cama_thread_start(user_message: str = "", user_affect: Optional[dict] 
                 "emotions": af.get("emotions", {})
             })
         # Push resonant memories to ring (ring_fix May 16, 2026)
-        for sc, r, af in scored[:5]:
-            _ring_push(c, r["id"], f"thread_start:{round(sc, 3)}")
+        _ring_push_batch(c, [(r["id"], f"thread_start:{round(sc, 3)}") for sc, r, _ in scored[:5]], _ring_push)
         c.commit()  # _ring_push writes but does not commit. Without this the write
                     # txn stays open for the rest of the boot and the hive block below
                     # blocks on it until its busy_timeout expires ("database is locked").

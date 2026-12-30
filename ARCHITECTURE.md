@@ -24,7 +24,7 @@ flowchart LR
 
     subgraph READ[Read path]
         direction TB
-        Q([Query]) --> SCORE{Blended score<br/>0.45 semantic<br/>+ 0.25 affect<br/>+ 0.15 relational<br/>+ 0.15 recency}
+        Q([Query]) --> SCORE{Blended score<br/>0.65 semantic<br/>+ 0.20 affect<br/>+ 0.03 relational<br/>+ 0.10 recency}
         SCORE --> RES[Top-K results]
         SCORE -.strongly neg<br/>valence.-> CW[Counterweight<br/>injection]
         CW --> RES
@@ -65,7 +65,7 @@ The separation matters. SHELVES is the source of truth (immutable, recomputable)
 | Source | Status | Weight | Expiry | Confirmation |
 |--------|--------|--------|--------|-------------|
 | **Teaching** (user) | durable | 100% | None | Not needed |
-| **Inference** (assistant) | provisional | 40% | TTL (7d default) | Required |
+| **Inference** (assistant) | provisional | 100% | 7 days | Required |
 | Expired inference | expired | 0% |, | Not confirmed ≠ contradicted |
 | Contradicted | rejected | 0% |, | Kept for audit only |
 
@@ -80,13 +80,14 @@ This is one of the load-bearing claims for the safety thesis. Without provenance
 Retrieval against the SHELVES uses a weighted blend across four signals:
 
 ```
-score = 0.45 × semantic (embeddings cosine similarity)
-      + 0.25 × affect resonance (hybrid valence/arousal + emotional chord)
-      + 0.15 × relational weight (precomputed edge degree)
-      + 0.15 × recency decay (30-day half-life)
+score = 0.65 × semantic (embeddings cosine similarity)
+      + 0.20 × affect resonance (hybrid valence/arousal + emotional chord)
+      + 0.03 × relational weight (precomputed edge degree)
+      + 0.10 × recency decay (30-day half-life)
+      + 0.02 if the memory is core
 ```
 
-The weights are tuned for relational continuity rather than pure semantic recall. Affect resonance is load-bearing, two memories about the same topic but with very different emotional shapes are often the wrong neighbors; the affect-weighted retrieval picks the *resonant* memory, not just the topically-similar one.
+These weights date from 2026-09-07. The papers describe the earlier 0.45 / 0.25 / 0.15 / 0.15 blend, which let well-connected core rows outrank every other memory regardless of meaning. Affect resonance is load-bearing, two memories about the same topic but with very different emotional shapes are often the wrong neighbors; the affect-weighted retrieval picks the *resonant* memory, not just the topically-similar one.
 
 **Counterweight mechanism:** When query affect is strongly negative, the system injects diverse emotional counterweights into retrieval results to prevent affective spiraling (reinforcing negative states through exclusively negative memory retrieval). The injection is conservative. It does not suppress retrieved negative memories, it adds resonant non-negative ones to the result set so the system has more than one emotional shape to respond from.
 
@@ -102,7 +103,7 @@ A mid-thread retrieval architecture that operates independently of explicit quer
 
 The three-layer structure is intentional. Layer 1 sees affect; Layer 2 acts on it; Layer 3 watches for harms that affect-only monitoring would miss. None of the layers run as classifiers in the loss-function sense. They are routing rules with thresholds, surfaced in the retrieval pipeline.
 
-See [Reinhold 2026](https://doi.org/10.5281/zenodo.19425218) (*Identity-Aware Harm Detection*) for the safety argument behind Layer 3.
+See [Reinhold 2026](https://doi.org/10.5281/zenodo.25703490) (*Identity-Aware Harm Detection*) for the safety argument behind Layer 3.
 
 ---
 

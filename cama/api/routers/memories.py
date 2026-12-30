@@ -16,7 +16,7 @@ The four architectural commitments enforced here (per API.md § 2):
 
   1. Provenance NOT NULL at the API boundary.
   2. Inferences cannot self-promote; source_type=inference is
-     forced to provisional with a 30-day TTL.
+     forced to provisional with a 7-day TTL.
   3. Dyad scope leaks nothing, cross-dyad reads return 404 (not 403).
   4. Destructive endpoints require explicit X-Confirm match.
 
@@ -44,6 +44,7 @@ from cama.api.errors import CamaAPIError, CamaContract
 from cama.api.schemas import MemoryCreateRequest, MemoryResponse
 from cama.api.webhooks import notify
 from cama.core import cama_trust
+from cama.core.pending_confirmations import INFERENCE_TTL_DAYS
 from cama.core.time_utils import now_iso
 
 router = APIRouter(tags=["memories"])
@@ -80,8 +81,7 @@ def create_memory(
         )
     if payload.source_type == "inference":
         forced_status = "provisional"
-        # 30-day TTL for provisional inferences
-        review_after = iso_days_from_now(30)
+        review_after = iso_days_from_now(INFERENCE_TTL_DAYS)
     else:
         forced_status = "durable"
         review_after = None

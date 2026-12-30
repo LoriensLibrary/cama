@@ -23,6 +23,7 @@ from cama_mcp import (
     _pattern_trigger,
     _recency,
     _ring_push,
+    _ring_push_batch,
     _session_tick,
     _status_weight,
     get_db,
@@ -130,7 +131,8 @@ async def cama_query_memories(params: QueryInput) -> str:
             try: m["evidence"] = json.loads(m.get("evidence","[]"))
             except: pass
             m["score"] = round(sc,4); m["rationale"] = rat
-            results.append(m); _ring_push(c, r["id"], f"query:{sc:.3f}")
+            results.append(m)
+        ring_ok = _ring_push_batch(c, [(r["id"], f"query:{sc:.3f}") for sc, r, _, _ in scored[:params.top_k]], _ring_push)
 
         # Anti-spiral counterweights, TYPED, not random
         # Five categories: grounding, agency, connection, self_compassion, evidence_of_progress
@@ -172,7 +174,8 @@ async def cama_query_memories(params: QueryInput) -> str:
             "pool":_timings.get("pool"),
             "pattern_active": bool(_pattern_prompt),
             "pattern_trigger": _pattern_prompt or None,
-            "feedback_recorded": feedback_recorded},indent=2)
+            "feedback_recorded": feedback_recorded,
+            "ring_ok": ring_ok},indent=2)
     finally: c.close()
 
 
@@ -201,6 +204,7 @@ async def cama_search(query: str, limit: int = 10, include_provisional: bool = F
 
     Partial matches remain available, with match coverage in each result.
     Operational telemetry is not conversation evidence.
+    High-sensitivity memories are left out unless include_sensitive is set.
     """
     _session_tick()  # compliance
     query = " ".join(query.split())
@@ -215,7 +219,7 @@ async def cama_search(query: str, limit: int = 10, include_provisional: bool = F
     try:
         sf = "" if include_provisional else "AND status='durable'"
         if not include_sensitive:
-            sf += " AND NOT (memory_type='self_account' AND consent_level='high')"
+            sf += " AND COALESCE(consent_level,'high') != 'high'"
         words = list(dict.fromkeys(query.lower().split()))
         if len(words) > 32:
             return json.dumps({"results": [], "count": 0, "error": "Use at most 32 distinct search terms"})
@@ -243,11 +247,12 @@ async def cama_search(query: str, limit: int = 10, include_provisional: bool = F
     finally: c.close()
 
 
-async def cama_get_ring(limit: int = 30, max_chars: int = 24000) -> str:
+async def cama_get_ring(limit: int = 30, max_chars: int = 24000, include_sensitive: bool = False) -> str:
     """Bounded working-memory excerpts with provenance and coverage.
 
     Stored memories are unchanged. Output reports excerpts and omitted IDs;
     use search to retrieve a source passage in full when needed.
+    High-sensitivity rows are withheld and counted unless include_sensitive is set.
     """
     _session_tick()  # compliance
     c = get_db()
@@ -255,6 +260,9 @@ async def cama_get_ring(limit: int = 30, max_chars: int = 24000) -> str:
         limit = max(1, min(int(limit), RING_SIZE))
         max_chars = max(2000, min(int(max_chars), 48000))
         rows = c.execute("SELECT r.slot,r.activation,r.last_activated_at,r.reason, r.activation * (0.5 * (1.0 / (1.0 + (julianday('now') - julianday(r.last_activated_at))))) as effective_activation, m.* FROM ring r JOIN memories m ON r.memory_id=m.id WHERE m.memory_type != 'self_account' AND m.status NOT IN ('rejected','expired','quarantined') ORDER BY effective_activation DESC").fetchall()
+        occupied = len(rows)
+        if not include_sensitive:
+            rows = [r for r in rows if (r["consent_level"] or "high") != "high"]
         fields = ("id", "slot", "activation", "effective_activation", "last_activated_at", "reason",
                   "raw_text", "context", "source_type", "proposed_by", "memory_type", "status",
                   "created_at", "source_msg_id", "evidence", "consent_level")
@@ -268,7 +276,8 @@ async def cama_get_ring(limit: int = 30, max_chars: int = 24000) -> str:
                     clipped.append(key)
             item["excerpted_fields"] = clipped
             ring.append(item)
-        payload = {"ring": ring, "capacity": RING_SIZE, "occupied": len(rows),
+        payload = {"ring": ring, "capacity": RING_SIZE, "occupied": occupied,
+                   "sensitive_withheld": occupied - len(rows),
                    "coverage": {"max_chars": max_chars, "shown": len(ring),
                                 "omitted_ids": [r["id"] for r in rows[len(ring):]],
                                 "source_records_unchanged": True}}
@@ -282,13 +291,18 @@ async def cama_get_ring(limit: int = 30, max_chars: int = 24000) -> str:
     finally: c.close()
 
 
-async def cama_get_core() -> str:
-    """Core memories, trunk of the tree."""
+async def cama_get_core(include_sensitive: bool = False) -> str:
+    """Core memories, trunk of the tree. High-sensitivity rows are withheld
+    and counted unless include_sensitive is set."""
     _session_tick()  # compliance
     c = get_db()
     try:
         rows = c.execute("SELECT * FROM memories WHERE is_core=1 AND status='durable' ORDER BY created_at ASC").fetchall()
-        return json.dumps({"core":[_fmt(c,r) for r in rows],"count":len(rows)},indent=2)
+        total = len(rows)
+        if not include_sensitive:
+            rows = [r for r in rows if (r["consent_level"] or "high") != "high"]
+        return json.dumps({"core":[_fmt(c,r) for r in rows],"count":len(rows),
+                           "sensitive_withheld": total - len(rows)},indent=2)
     finally: c.close()
 
 
@@ -312,8 +326,7 @@ async def cama_read_room(params: ReadRoomInput) -> str:
         scored.sort(key=lambda x: x[0])
         top = [{**dict(r),"affect":af,"resonance":round(1-d,4)} for d,r,af in scored[:5]]
         # Push to ring (ring_fix May 16, 2026)
-        for d, r, af in scored[:5]:
-            _ring_push(c, r["id"], f"read_room:{round(1-d, 3)}")
+        _ring_push_batch(c, [(r["id"], f"read_room:{round(1-d, 3)}") for d, r, _ in scored[:5]], _ring_push)
         c.commit()  # ring pushes were previously rolled back on close (2026-09-06)
 
         cw = []
@@ -341,7 +354,7 @@ async def cama_read_room(params: ReadRoomInput) -> str:
                 d = _affect_dist(params.current_affect, {"emotions":sa,"valence":0,"arousal":0})
                 if d < 0.6: songs_out.append({"title":s["title"],"artist":s["artist"],"meaning":s["meaning"],"resonance":round(1-d,4)})
 
-        pending = [dict(p) for p in c.execute("SELECT id,raw_text,confidence FROM memories WHERE status='provisional' AND needs_user_confirmation=1").fetchall()]
+        pending = [dict(p) for p in c.execute("SELECT id,raw_text,confidence FROM memories WHERE status='provisional' AND needs_user_confirmation=1 AND COALESCE(consent_level,'high') != 'high'").fetchall()]
         out = {"state":params.current_affect,"negative":neg,"memories":top,"counterweights":cw,
             "people":ppl,"songs":songs_out,"islands":[dict(i) for i in c.execute("SELECT * FROM islands ORDER BY strength DESC").fetchall()],
             "pending":pending,"guidance":{"posture":"Lead with presence" if neg else "Match energy",

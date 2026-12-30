@@ -3,7 +3,7 @@
 Each test states the behaviour the review says the code should have. On main at
 ecbbc44 they failed and were marked xfail(strict=True). A-3, A-14 and A-15 were
 fixed by PR 55 (squash 6998d7c), so those marks are gone and the tests pass
-against main; A-19 is still open and keeps its mark. Nothing here touches a personal store; every
+against main; A-19 was fixed on 2026-12-29. Nothing here touches a personal store; every
 database is a pytest temp file, the guard log is redirected and the alarm is a
 no-op.
 """
@@ -66,7 +66,6 @@ def test_platform_export_importer_quarantines_injected_message(fresh_db, quiet_g
 # ---------------------------------------------------------------------------
 # A-19: harness-injected blocks are not the person's words
 # ---------------------------------------------------------------------------
-@pytest.mark.xfail(strict=True, reason="A-19: _is_human_turn keeps <system-reminder> blocks inside a human record")
 def test_claude_code_importer_strips_harness_blocks(tmp_path):
     from cama.ingest.cama_import_claude_code import extract_turns
 

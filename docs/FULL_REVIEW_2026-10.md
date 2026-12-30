@@ -37,18 +37,22 @@ Historical line numbers were removed because subsequent fixes moved the code.
   Historical results are not answer accuracy, and ranking changes do not isolate
   a causal contribution from recency or affect.
 
-## Highest-priority unresolved findings with committed receipts
+## Resolved 2026-12-29
+
+C-1, C-2, C-3 and A-19 are fixed and their receipts are ordinary passing tests. C-1
+was wider than recorded: the ring and the pending list in `cama_read_room` exposed
+high-sensitivity rows by default too, and are gated by the same change.
+
+## Highest-priority findings as recorded in October
 
 | ID | Reviewer | Finding | Receipt |
 |---|---|---|---|
-| C-1 | Lorien | Default keyword and core reads expose high-sensitivity rows | `tests/test_review_retrieval_receipts.py` (two strict xfails) |
-| C-2 | Lorien | Applying a stale consolidation report can copy newly sensitive text into a low-sensitivity schema | same file (strict xfail) |
-| C-3 | Lorien | Optional ring-write failure aborts a valid retrieval | same file (strict xfail) |
-| A-19 | Aelen | Harness system-reminder text can be imported as human words | `tests/test_review_2026_10_trust_boundary.py` (strict xfail) |
+| C-1 | Lorien | Default keyword and core reads expose high-sensitivity rows | `tests/test_review_retrieval_receipts.py` (now passing) |
+| C-2 | Lorien | Applying a stale consolidation report can copy newly sensitive text into a low-sensitivity schema | same file (now passing) |
+| C-3 | Lorien | Optional ring-write failure aborts a valid retrieval | same file (now passing) |
+| A-19 | Aelen | Harness system-reminder text can be imported as human words | `tests/test_review_2026_10_trust_boundary.py` (now passing) |
 
-The review tests use disposable databases. Run with `--runxfail --tb=short` to
-see the underlying failures; normal strict xfails track these existing defects.
-An unexpected pass fails CI so the register must be updated when a fix lands.
+The review tests use disposable databases.
 The review's four importer/API regressions already pass after PR #55.
 
 ## Aelen's remaining review register

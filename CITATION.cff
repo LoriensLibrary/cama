@@ -25,7 +25,7 @@ preferred-citation:
     - family-names: Reinhold
       given-names: Angela
       orcid: https://orcid.org/0009-0005-5803-8401
-  doi: "10.5281/zenodo.19051834"
+  doi: "10.5281/zenodo.25703551"
   year: 2026
 references:
   - type: article
@@ -34,7 +34,7 @@ references:
       - family-names: Reinhold
         given-names: Angela
         orcid: https://orcid.org/0009-0005-5803-8401
-    doi: "10.5281/zenodo.19052129"
+    doi: "10.5281/zenodo.25703526"
     year: 2026
   - type: article
     title: "CAMA: Implementation and Functional Evaluation of an Emotionally-Indexed Semantic Memory Architecture"
@@ -42,7 +42,7 @@ references:
       - family-names: Reinhold
         given-names: Angela
         orcid: https://orcid.org/0009-0005-5803-8401
-    doi: "10.5281/zenodo.19192984"
+    doi: "10.5281/zenodo.25708892"
     year: 2026
   - type: article
     title: "Continuity Burden in Longitudinal Human-AI Interaction: An Empirical Case Study"
@@ -58,7 +58,7 @@ references:
       - family-names: Reinhold
         given-names: Angela
         orcid: https://orcid.org/0009-0005-5803-8401
-    doi: "10.5281/zenodo.19244253"
+    doi: "10.5281/zenodo.22759889"
     year: 2026
   - type: article
     title: "Persistent Memory as Mission-Critical Infrastructure for Long-Duration Spaceflight"
@@ -82,7 +82,7 @@ references:
       - family-names: Reinhold
         given-names: Angela
         orcid: https://orcid.org/0009-0005-5803-8401
-    doi: "10.5281/zenodo.19261530"
+    doi: "10.5281/zenodo.25703511"
     year: 2026
   - type: article
     title: "Haven: Persistent Emotional Companionship as Psychological Infrastructure"
@@ -90,7 +90,7 @@ references:
       - family-names: Reinhold
         given-names: Angela
         orcid: https://orcid.org/0009-0005-5803-8401
-    doi: "10.5281/zenodo.19262778"
+    doi: "10.5281/zenodo.25703452"
     year: 2026
   - type: article
     title: "Identity-Aware Harm Detection in Persistent Memory Systems: A Three-Layer Retrieval Architecture for Relational AI Safety"
@@ -98,7 +98,7 @@ references:
       - family-names: Reinhold
         given-names: Angela
         orcid: https://orcid.org/0009-0005-5803-8401
-    doi: "10.5281/zenodo.19425218"
+    doi: "10.5281/zenodo.25703490"
     year: 2026
   - type: article
     title: "Relational AI Continuity Under Platform Regression: A Longitudinal Single-Case Study"
@@ -106,5 +106,5 @@ references:
       - family-names: Reinhold
         given-names: Angela
         orcid: https://orcid.org/0009-0005-5803-8401
-    doi: "10.5281/zenodo.19582820"
+    doi: "10.5281/zenodo.22759847"
     year: 2026

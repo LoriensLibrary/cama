@@ -12,6 +12,12 @@ still done by the single-record tools, which keep every guard and audit path.
 """
 from datetime import datetime, timedelta, timezone
 
+# Unconfirmed inferences keep full retrieval weight and expire after this many
+# days (Memory as Safety Infrastructure, section 3.4). Stamped at write time by
+# the MCP tool and the HTTP API.
+INFERENCE_TTL_DAYS = 7
+
+# Journals and self-accounts carry no deadline of their own.
 # Mirrors cama.sleep DEFAULT_PROVISIONAL_TTL_DAYS for rows without review_after.
 DEFAULT_TTL_DAYS = 14
 SOON_HOURS = 48
