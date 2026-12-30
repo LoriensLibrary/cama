@@ -45,6 +45,7 @@ import glob
 import hashlib
 import json
 import os
+import re
 import sqlite3
 from datetime import datetime, timezone
 from typing import Dict, Iterator, List, Optional
@@ -61,6 +62,9 @@ DEFAULT_DB = os.path.expanduser("~/.cama/memory.db")
 
 # Records the harness writes into the user stream that nobody typed.
 _META_KEYS = ("isMeta", "isCompactSummary")
+
+# The harness also injects these blocks inside a message the person did type.
+_HARNESS_BLOCK = re.compile(r"<system-reminder>.*?</system-reminder>\s*", re.DOTALL)
 
 
 def _is_human_turn(rec: dict) -> bool:
@@ -89,11 +93,11 @@ def _is_human_turn(rec: dict) -> bool:
 def _human_text(rec: dict) -> str:
     content = (rec.get("message") or {}).get("content")
     if isinstance(content, str):
-        return content.strip()
+        return _HARNESS_BLOCK.sub("", content).strip()
     parts = []
     for block in content or []:
         if isinstance(block, dict) and block.get("type") == "text":
-            parts.append(block.get("text", ""))
+            parts.append(_HARNESS_BLOCK.sub("", block.get("text", "")))
     return "\n".join(p for p in parts if p).strip()
 
 

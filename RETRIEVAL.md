@@ -31,10 +31,10 @@ If you're auditing the claim "this system retrieves emotionally-aware memories f
    ┌─────────────────── (3) BLEND ─────────────────────┐
    │ Score each candidate against the query with four  │
    │ signals weighted:                                 │
-   │   0.45 × semantic        (cosine on embeddings)   │
-   │   0.25 × affect          (valence + chord match)  │
-   │   0.15 × relational      (rel_degree)             │
-   │   0.15 × recency         (30-day half-life)       │
+   │   0.65 × semantic        (cosine on embeddings)   │
+   │   0.20 × affect          (valence + chord match)  │
+   │   0.03 × relational      (rel_degree)             │
+   │   0.10 × recency         (30-day half-life)       │
    └────────────────────────┬───────────────────────────┘
                             │ ranked memories
                             ▼
@@ -107,20 +107,21 @@ This is the only stage that touches the SHELVES table directly. Everything downs
 ## (3) Blend: score candidates against the query
 
 ```
-score = 0.45 × semantic      (cosine on sentence-transformer embeddings)
-      + 0.25 × affect        (valence resonance + emotional chord match)
-      + 0.15 × relational    (precomputed rel_degree from the graph)
-      + 0.15 × recency       (30-day half-life exponential decay)
+score = 0.65 × semantic      (cosine on sentence-transformer embeddings)
+      + 0.20 × affect        (valence resonance + emotional chord match)
+      + 0.03 × relational    (precomputed rel_degree from the graph)
+      + 0.10 × recency       (30-day half-life exponential decay)
+      + 0.02 if core
 ```
 
-The weights are tuned for **relational continuity rather than pure semantic recall.** Affect resonance is load-bearing: two memories about the same topic with very different emotional shapes are usually wrong neighbors. The affect channel picks the *resonant* memory, not just the topically-similar one, e.g., "the time we talked about my dad" matches the emotional shape of the new query, not just the keyword "dad".
+These weights date from 2026-09-07. The papers describe the earlier 0.45 / 0.25 / 0.15 / 0.15 blend, which let well-connected core rows outrank every other memory regardless of meaning. Affect resonance is load-bearing: two memories about the same topic with very different emotional shapes are usually wrong neighbors. The affect channel picks the *resonant* memory, not just the topically-similar one, e.g., "the time we talked about my dad" matches the emotional shape of the new query, not just the keyword "dad".
 
 | Signal | Where it comes from | Why this weight |
 |---|---|---|
-| **Semantic** (0.45) | sentence-transformer embeddings (all-MiniLM-L6-v2), stored as JSON in `memory_embeddings`. Cosine vs query embedding. | The strongest single signal, topic match is still the foundation. |
-| **Affect** (0.25) | Per-memory `valence`, `arousal`, and emotion-chord JSON in `memory_affect`. Match is hybrid: dimensional (valence/arousal cosine) plus chord overlap (Jaccard over emotion keys). | Second weight because *resonance* is the differentiator. A 0.25 affect channel is enough to pull a topically-decent emotionally-resonant memory above a topically-perfect emotionally-mismatched one. |
-| **Relational** (0.15) | `rel_degree` column on memories, precomputed during sleep cycles. | Memories that connect to many others are likelier "anchor" memories. Smaller weight because high rel_degree can indicate either importance *or* over-connection (catchall memories). |
-| **Recency** (0.15) | `created_at` with 30-day half-life exponential decay. | Recent memories are more likely to be context-relevant. But not dominant, older identity-defining memories must still surface when relevant. |
+| **Semantic** (0.65) | sentence-transformer embeddings (all-MiniLM-L6-v2), stored as JSON in `memory_embeddings`. Cosine vs query embedding. | The strongest single signal, topic match is still the foundation. |
+| **Affect** (0.20) | Per-memory `valence`, `arousal`, and emotion-chord JSON in `memory_affect`. Match is hybrid: dimensional (valence/arousal cosine) plus chord overlap (Jaccard over emotion keys). | Second weight because *resonance* is the differentiator. A 0.20 affect channel is enough to pull a topically-decent emotionally-resonant memory above a topically-perfect emotionally-mismatched one. |
+| **Relational** (0.03) | `rel_degree` column on memories, precomputed during sleep cycles. | Memories that connect to many others are likelier "anchor" memories. Smaller weight because high rel_degree can indicate either importance *or* over-connection (catchall memories). |
+| **Recency** (0.10) | `created_at` with 30-day half-life exponential decay. | Recent memories are more likely to be context-relevant. But not dominant, older identity-defining memories must still surface when relevant. |
 
 Source: [`cama_mcp.py:cama_search`](cama_mcp.py) (the public surface) and [`cama/core/cama_v2.py`](cama/core/cama_v2.py) (the blended scoring implementation).
 
@@ -213,7 +214,7 @@ The routing inline copies the librarian module's keyword algorithm into [`_libra
 
 What `/v1/search` does **not** yet wire in:
 
-- **Blended scoring** (the 0.45/0.25/0.15/0.15 semantic+affect+relational+recency formula). The API currently surfaces `membership_strength` as the score and zeros the other channels in `score_breakdown.semantic/affect/recency`. Wiring `cama.core.cama_v2`'s blender behind the API needs the sentence-transformer cache made portable across the API and MCP processes, open work, tracked as v1.2.
+- **Blended scoring** (the 0.65/0.20/0.03/0.10 semantic+affect+relational+recency formula). The API currently surfaces `membership_strength` as the score and zeros the other channels in `score_breakdown.semantic/affect/recency`. Wiring `cama.core.cama_v2`'s blender behind the API needs the sentence-transformer cache made portable across the API and MCP processes, open work, tracked as v1.2.
 - **Phase-2.6 era-aware semantic routing.** That path lives in [`cama/librarian/cama_phase26_era_hybrid.py:era_subcentroid_route()`](cama/librarian/cama_phase26_era_hybrid.py) but depends on `cama_mcp._get_embedding()` (warm sentence-transformer in the MCP process). Surfacing it through the API needs the embedding stack extracted into `cama.core` first, same v1.2 work.
 
 The contract test that pins this surface is [`tests/test_api.py::TestLibrarianRouting`](tests/test_api.py): four tests prove the librarian path activates on a populated index, falls back cleanly on an empty index, respects dyad scope under the JOIN, and runs alongside counterweight injection without interference.
@@ -225,7 +226,7 @@ The contract test that pins this surface is [`tests/test_api.py::TestLibrarianRo
 What this document explains is implemented and measured. What it deliberately does not claim:
 
 - **Multi-user retrieval.** All numbers and behavior described are single-participant (designer-as-participant). The multi-tenant generalization lives in `cama/agents/cama_dyad.py` with its own test suite (see [MULTI_TENANT.md](MULTI_TENANT.md)), but the multi-user retrieval path has not yet been stress-tested for isolation correctness, a known gap acknowledged in the external code review.
-- **Blended scoring through the HTTP API.** Wired-in Phase-1 librarian routing in PR #17 surfaces `membership_strength` as the API's score signal; the full 0.45/0.25/0.15/0.15 blended formula stays on the MCP surface for now. Tracked as v1.2.
+- **Blended scoring through the HTTP API.** Wired-in Phase-1 librarian routing in PR #17 surfaces `membership_strength` as the API's score signal; the full 0.65/0.20/0.03/0.10 blended formula stays on the MCP surface for now. Tracked as v1.2.
 - **Phase-2.6 routing + downstream pipeline together.** The semantic-routing benchmark above measures the routing stage only. A full end-to-end semantic-query benchmark (route + fan-out + blend) would let a reviewer compare apples-to-apples with the Phase-1 retrieve() number, open work.
 - **End-to-end accuracy at production scale.** The Phase 2.6 R@5 win came from an N=1 benchmark; generalizing the ranking-quality claim across users would require a corpus we don't yet have.
 - **Adversarial retrieval.** The counterweight mechanism is designed against affect spirals; it has not been red-teamed for prompt-injection or for retrieval-poisoning attacks where a counterweight pool itself has been corrupted. Threat modeling is partial in [SECURITY.md](SECURITY.md) and EVIDENCE.md scope rows.

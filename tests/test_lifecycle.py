@@ -85,7 +85,11 @@ def test_store_inference_persists_as_provisional_inference(db):
     assert row["status"] == "provisional"
     assert row["proposed_by"] == "assistant"
     assert row["needs_user_confirmation"] == 1
-    assert row["review_after"] is None, "inferences carry no expiry by current design"
+    from datetime import datetime, timedelta
+    due = datetime.fromisoformat(row["review_after"]) - datetime.fromisoformat(row["created_at"])
+    assert abs(due - timedelta(days=7)) < timedelta(minutes=1), "unconfirmed inferences expire after 7 days"
+    assert out["expires"] == row["review_after"]
+    assert cama_mcp._status_weight("provisional") == 1.0, "full weight while pending, by design"
 
 
 def test_store_inference_response_reflects_stored_row(db):

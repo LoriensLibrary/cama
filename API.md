@@ -126,7 +126,7 @@ Content-Type: application/json
 
 **422 Unprocessable Entity** with the standard error envelope (§5) if `proposed_by` or `source_type` is missing, or if `text` is empty, or if `memory_type` is not in the canonical enum (see `GET /v1/openapi.json` for the closed set).
 
-**Inference write behavior:** if `source_type=inference` (regardless of `proposed_by`), the response includes `status=provisional` and `review_after=<utc-iso-30-days-out>`. The memory is not retrievable as a durable hit until promoted via `PATCH /v1/memories/{id}/confirm`.
+**Inference write behavior:** if `source_type=inference` (regardless of `proposed_by`), the response includes `status=provisional` and `review_after=<utc-iso-7-days-out>`. The memory is not retrievable as a durable hit until promoted via `PATCH /v1/memories/{id}/confirm`.
 
 **Trust scan:** every write runs the same write-time trust decision as the MCP store path (`cama.core.cama_trust`). Text shaped like an instruction to the AI (ignore-previous-instructions, a named bridge tool, a boot trigger, an exfiltration or network-egress directive, role-injection markup, an encoded payload) is stored with `status=quarantined` whatever its provenance, and the decision is recorded in the guard log. A quarantined row is excluded from search and from the boot path; `PATCH /v1/memories/{id}/confirm` releases it to durable under the same consent-token flow as a provisional inference. `status=quarantined` is a member of the `MemoryStatus` enum.
 

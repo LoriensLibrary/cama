@@ -2,9 +2,11 @@
 confirm_memory, reject_memory, review_pending, delete_memory, expire_stale."""
 
 import json
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from cama.core import cama_trust
+from cama.core.pending_confirmations import INFERENCE_TTL_DAYS
 from cama.core.self_accounts import account_author, lifecycle_context
 from cama_mcp import (
     StoreExchangeInput,
@@ -75,14 +77,17 @@ async def cama_store_teaching(params: StoreTeachingInput) -> str:
 
 
 async def cama_store_inference(params: StoreInferenceInput) -> str:
-    """Store an INFERENCE, provisional hypothesis. Full weight, no expiry, confirmable to durable.
-    Inferences are hypotheses that persist. Confirm promotes to durable. Reject zeroes them."""
+    """Store an INFERENCE, provisional hypothesis. Full weight, expires in 7 days unless confirmed.
+    Confirm promotes to durable. Reject zeroes it. Expired is not rejected."""
     if params.memory_type == "self_account" and not account_author(params.context):
         return json.dumps({"error": "Self-account requires matching structured author and subject."})
     c = get_db()
     try:
         c.execute("BEGIN")
         now = _now()
+        # Self-accounts keep the sleep cycle's longer fallback window.
+        review_after = None if params.memory_type == "self_account" else (
+            datetime.now(timezone.utc) + timedelta(days=INFERENCE_TTL_DAYS)).isoformat()
         ev = [{"quote":q,"timestamp":now} for q in params.evidence_quotes]
         tr = cama_trust.classify("inference", "assistant", params.raw_text)
         # An assistant inference is provisional until the user confirms it;
@@ -90,7 +95,7 @@ async def cama_store_inference(params: StoreInferenceInput) -> str:
         # it to durable.
         status = tr["status_override"] or "provisional"
         cur = c.execute("INSERT INTO memories (raw_text,memory_type,context,source_type,status,proposed_by,evidence,confidence,review_after,needs_user_confirmation,is_core,trust_score,trust_reason,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                        (params.raw_text, params.memory_type, params.context, "inference", status, "assistant", json.dumps(ev), params.confidence, None, 1, 0, tr["trust_score"], tr["reason"], now, now))
+                        (params.raw_text, params.memory_type, params.context, "inference", status, "assistant", json.dumps(ev), params.confidence, review_after, 1, 0, tr["trust_score"], tr["reason"], now, now))
         mid = cur.lastrowid
         c.execute("UPDATE memories SET consent_level=? WHERE id=?", (params.consent_level, mid))
         if params.memory_type == "self_account":
@@ -115,11 +120,11 @@ async def cama_store_inference(params: StoreInferenceInput) -> str:
         row = c.execute("SELECT source_type, status, needs_user_confirmation FROM memories WHERE id=?", (mid,)).fetchone()
         return json.dumps({"stored":True,"memory_id":mid,"source_type":row["source_type"],"status":row["status"],
             "needs_user_confirmation":bool(row["needs_user_confirmation"]),
-            "confidence":params.confidence,"expires":None,"ring_ok":ring_ok,
+            "confidence":params.confidence,"expires":review_after,"ring_ok":ring_ok,
             "quarantined":tr["quarantined"],"trust_score":tr["trust_score"],"trust_reason":tr["reason"],
             "auto_tagged_to": (_tag_result or {}).get("tagged_to", []),
             "rationale": ("QUARANTINED, stored for review via cama_list_quarantined; excluded from ordinary recall until user-authorized release via cama_confirm_memory. Reason: " + tr["reason"]) if tr["quarantined"]
-                         else "Inference → provisional. Full weight, no expiry. Confirm to promote to durable."
+                         else "Inference → provisional. Full weight, expires unless confirmed. Confirm to promote to durable."
                               + (" (ring write failed but shelf is safe)" if not ring_ok else "")},indent=2)
     except BaseException:
         c.rollback()

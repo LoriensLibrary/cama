@@ -13,7 +13,7 @@ Design Mantra: "Teachings are authoritative memory. Inferences are hypotheses wi
 
 Write Discipline:
   TEACHING (user-authored) → durable, full weight, no expiry
-  INFERENCE (assistant-authored) → provisional, full weight, no expiry, confirmable
+  INFERENCE (assistant-authored) → provisional, full weight, expires in 7 days unless confirmed
 
 Emotional Model: Hybrid valence/arousal + discrete emotion chords (recomputable annotations)
 Retrieval: Blended scoring, semantic(embeddings) + affect + relational + recency
@@ -798,6 +798,29 @@ def _fmt(c, r):
     except: pass
     return m
 
+def _ring_push_batch(c, items, push=None):
+    """Ring updates for a read. Best effort: the ring is a convenience, so a
+    failed write must never cost the caller its results (review finding C-3).
+    The savepoint undoes only the ring's own partial writes. Returns whether
+    the ring was updated."""
+    push = push or _ring_push
+    try:
+        c.execute("SAVEPOINT ring_batch")
+    except Exception:
+        return False
+    try:
+        for mid, reason in items:
+            push(c, mid, reason)
+        c.execute("RELEASE ring_batch")
+        return True
+    except Exception:
+        try:
+            c.execute("ROLLBACK TO ring_batch")
+            c.execute("RELEASE ring_batch")
+        except Exception:
+            pass
+        return False
+
 def _ring_push(c, mid, reason=None):
     """Push to ring. Safe slot selection + always bumps access_count.
     Ring failures are non-fatal, shelves are always committed first."""
@@ -1027,7 +1050,7 @@ class StoreInferenceInput(BaseModel):
     confidence: float = Field(default=0.5, ge=0.0, le=1.0)
     evidence_quotes: List[str] = Field(default_factory=list)
     context: Optional[str] = None
-    # ttl_days removed, inferences no longer expire
+    # Expiry is fixed policy (pending_confirmations.INFERENCE_TTL_DAYS), not a caller choice.
 
 # --- Store Exchange ---
 class StoreExchangeInput(BaseModel):

@@ -228,17 +228,40 @@ def analyze(scope: str, threshold: float, min_size: int) -> dict:
 # ============================================================
 # Apply
 # ============================================================
+def _still_eligible(c, ids):
+    out = []
+    for i in range(0, len(ids), 900):
+        chunk = ids[i:i + 900]
+        out += c.execute(
+            f"""SELECT id, raw_text, consent_level FROM memories
+                WHERE id IN ({",".join("?" * len(chunk))})
+                  AND status = 'durable' AND source_type != 'teaching'
+                  AND counterweight_type IS NULL
+                  AND COALESCE(consent_level, 'high') != 'high'
+                  AND memory_type != 'schema'
+                  AND id NOT IN (SELECT to_id FROM edges WHERE edge_type = 'consolidates')""",
+            chunk).fetchall()
+    return out
+
+
 def apply_report(report: dict) -> dict:
     c = get_db()
-    created, demoted = 0, 0
+    created, demoted, skipped = 0, 0, 0
     try:
         for cl in report["clusters"]:
             ts = _now()
-            ex = c.execute(
-                "SELECT raw_text FROM memories WHERE id=?", (cl["exemplar_id"],)
-            ).fetchone()
-            if ex is None:
+            # The report may be days old. Re-check every member against the same
+            # rules analysis used; if anything changed (consent raised, rejected,
+            # deleted, already consolidated) skip the whole cluster and let the
+            # next analysis regroup it (review finding C-2).
+            ids = sorted({cl["exemplar_id"], *cl["member_ids"]})
+            now_rows = {r["id"]: r for r in _still_eligible(c, ids)}
+            if len(now_rows) != len(ids):
+                skipped += 1
                 continue
+            ex = now_rows[cl["exemplar_id"]]
+            # The schema is as sensitive as its most sensitive source.
+            consent = "low" if all(r["consent_level"] == "low" for r in now_rows.values()) else "medium"
             dr = cl.get("date_range")
             span = f"{dr[0]} to {dr[1]}" if dr else "unknown range"
             text = (
@@ -251,8 +274,8 @@ def apply_report(report: dict) -> dict:
                     proposed_by, evidence, confidence, consent_level,
                     created_at, updated_at, is_core)
                    VALUES (?, NULL, 'schema', 'consolidation', 'durable',
-                           'system', ?, 1.0, 'low', ?, ?, 1)""",
-                (text, json.dumps(cl["member_ids"]), ts, ts),
+                           'system', ?, 1.0, ?, ?, ?, 1)""",
+                (text, json.dumps(cl["member_ids"]), consent, ts, ts),
             )
             schema_id = cur.lastrowid
 
@@ -297,6 +320,7 @@ def apply_report(report: dict) -> dict:
             "SELECT COUNT(*) AS n FROM memories WHERE is_core=1"
         ).fetchone()["n"]
         return {"schema_nodes_created": created, "members_demoted": demoted,
+                "clusters_skipped_stale": skipped,
                 "core_size_now": core_after}
     finally:
         c.close()
